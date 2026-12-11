@@ -24,6 +24,7 @@ import {
 } from '../types/nova';
 import { VoiceEnrollmentCard } from './VoiceEnrollmentCard';
 import { VoiceOrb } from './VoiceOrb';
+import { PWAInstallButton } from './PWAInstallControls';
 
 interface VoiceHubProps {
   messages: ChatMessage[];
@@ -277,6 +278,7 @@ export function VoiceHub({
           </div>
 
           <div className="flex items-center gap-2">
+            <PWAInstallButton variant="compact" />
             {messages.length > 0 && (
               <button
                 type="button"

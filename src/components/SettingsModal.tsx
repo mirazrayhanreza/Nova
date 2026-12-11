@@ -8,6 +8,7 @@ import {
   VoiceLockStrictness,
 } from '../types/nova';
 import { verifyGeminiApiKey } from '../services/geminiService';
+import { PWAInstallButton } from './PWAInstallControls';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -372,6 +373,17 @@ export function SettingsModal({
                 </button>
               )}
             </div>
+          </div>
+
+          {/* App Installation */}
+          <div className="space-y-2.5 pt-3 border-t border-white/10">
+            <p className="text-xs font-semibold text-slate-200">
+              Install App (Android, iOS & Desktop)
+            </p>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Install NOVA as a standalone app with offline caching and home-screen launch.
+            </p>
+            <PWAInstallButton variant="full" />
           </div>
 
           <div className="pt-4 border-t border-white/10 flex justify-end gap-3">

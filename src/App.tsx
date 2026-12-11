@@ -5,6 +5,7 @@ import { CommandDeck } from './components/CommandDeck';
 import { SettingsModal } from './components/SettingsModal';
 import { TopBar } from './components/TopBar';
 import { VoiceHub } from './components/VoiceHub';
+import { OfflineIndicator } from './components/PWAInstallControls';
 import { useNovaVoice } from './hooks/useNovaVoice';
 import { generateBridgeCommandWithAI, streamNovaResponse } from './services/geminiService';
 import {
@@ -552,6 +553,7 @@ export default function App() {
           }}
         />
       )}
+      <OfflineIndicator />
     </div>
   );
 }
