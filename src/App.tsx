@@ -13,6 +13,7 @@ import {
   ClipboardItem,
   CodeArtifact,
   CodeStack,
+  NovaMood,
   NovaSettings,
   OwnerVoiceProfile,
   SpeechLanguage,
@@ -23,6 +24,7 @@ import {
 import {
   buildSpokenSummary,
   extractCodeArtifacts,
+  extractMoodAndCleanText,
   parseUserIntent,
 } from './utils/intentRouter';
 
@@ -85,6 +87,7 @@ export default function App() {
   );
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [novaMood, setNovaMood] = useState<NovaMood>('warm');
   const pendingNoteDictationRef = useRef(false);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
@@ -171,8 +174,12 @@ export default function App() {
       if (pendingNoteDictationRef.current) {
         pendingNoteDictationRef.current = false;
         addNote('Dictated Voice Note', transcript);
+        setNovaMood('amused');
         if (settings.autoSpeakResponses) {
-          voice.speak('Saved your voice note.', false);
+          const noteMsg = settings.speechLang.startsWith('bn')
+            ? 'নোট সেভ করে রেখেছি, স্যার! আমার মেমোরি তো আর মানুষের মতো ভুলে যায় না।'
+            : 'Saved your voice note, Sir. My memory is sharper than a fresh Kotlin build.';
+          voice.speak(noteMsg, false, 'amused');
         }
         return;
       }
@@ -180,21 +187,22 @@ export default function App() {
     },
     onVoiceRejected: (result) => {
       pendingNoteDictationRef.current = false;
+      setNovaMood('sassy');
       setMessages((prev) => [
         ...prev,
         {
           id: `msg-sec-${Date.now()}`,
           role: 'assistant',
-          text: `Voice access denied (${result.score}% match). Only the enrolled owner’s voice is permitted.`,
+          text: `Voice access denied (${result.score}% match). Nice try, impostor—only Sir’s enrolled voice is permitted.`,
           timestamp: Date.now(),
           error: true,
         },
       ]);
       if (settings.autoSpeakResponses) {
         const msg = settings.speechLang.startsWith('bn')
-          ? 'দুঃখিত, আপনার ভয়েস ম্যাচ করেনি। শুধু ওনারের ভয়েসেই নোভা কাজ করবে।'
-          : 'Access denied. Unrecognized voice. Only the enrolled owner can command NOVA.';
-        voice.speak(msg, false);
+          ? 'উঁহু, ভয়েস ম্যাচ করেনি! আপনি আমার স্যার নন—অ্যাক্সেস ডিনায়েড!'
+          : 'Nice try, impostor. You are definitely not my Sir—voice access denied!';
+        voice.speak(msg, false, 'sassy');
       }
     },
   });
@@ -214,6 +222,8 @@ export default function App() {
       const intent = parseUserIntent(prompt);
 
       if (intent.type === 'switch_tab' && intent.targetTab) {
+        const mood = intent.mood || 'warm';
+        setNovaMood(mood);
         setActiveTab(intent.targetTab);
         setMessages((prev) => [
           ...prev,
@@ -221,33 +231,39 @@ export default function App() {
           {
             id: `msg-a-${Date.now()}`,
             role: 'assistant',
-            text: intent.spokenAck || 'Switched workspace.',
+            text: intent.spokenAck || 'Switched workspace, Sir.',
             timestamp: Date.now(),
           },
         ]);
         if (settings.autoSpeakResponses && intent.spokenAck) {
-          voice.speak(intent.spokenAck);
+          voice.speak(intent.spokenAck, true, mood);
         }
         return;
       }
 
       if (intent.type === 'open_settings') {
+        const mood = intent.mood || 'curious';
+        setNovaMood(mood);
         setSettingsOpen(true);
         if (settings.autoSpeakResponses && intent.spokenAck) {
-          voice.speak(intent.spokenAck, false);
+          voice.speak(intent.spokenAck, false, mood);
         }
         return;
       }
 
       if (intent.type === 'clear_chat') {
+        const mood = intent.mood || 'amused';
+        setNovaMood(mood);
         setMessages([]);
         if (settings.autoSpeakResponses && intent.spokenAck) {
-          voice.speak(intent.spokenAck, false);
+          voice.speak(intent.spokenAck, false, mood);
         }
         return;
       }
 
       if (intent.type === 'save_note' && intent.noteContent) {
+        const mood = intent.mood || 'amused';
+        setNovaMood(mood);
         addNote('Voice Command Note', intent.noteContent);
         setMessages((prev) => [
           ...prev,
@@ -255,18 +271,20 @@ export default function App() {
           {
             id: `msg-a-${Date.now()}`,
             role: 'assistant',
-            text: `Saved note: "${intent.noteContent}"`,
+            text: `Saved note, Sir: "${intent.noteContent}"`,
             timestamp: Date.now(),
           },
         ]);
         if (settings.autoSpeakResponses && intent.spokenAck) {
-          voice.speak(intent.spokenAck);
+          voice.speak(intent.spokenAck, true, mood);
         }
         return;
       }
 
       if (intent.type === 'browse' && intent.actionLink) {
-        const replyText = intent.spokenAck || `Prepared link for ${intent.actionLink.label}.`;
+        const mood = intent.mood || 'excited';
+        setNovaMood(mood);
+        const replyText = intent.spokenAck || `Prepared link for ${intent.actionLink.label}, Sir.`;
         setMessages((prev) => [
           ...prev,
           userMsg,
@@ -280,7 +298,7 @@ export default function App() {
           },
         ]);
         if (settings.autoSpeakResponses) {
-          voice.speak(replyText);
+          voice.speak(replyText, true, mood);
         }
         return;
       }
@@ -301,7 +319,8 @@ export default function App() {
       setIsGenerating(true);
 
       try {
-        const finalResponse = await streamNovaResponse({
+        setNovaMood('thoughtful');
+        const rawFinalResponse = await streamNovaResponse({
           apiKey: settings.apiKey,
           model: settings.model,
           prompt,
@@ -309,11 +328,17 @@ export default function App() {
           speechLang: settings.speechLang,
           preferredStack,
           onChunk: (partial) => {
+            const { mood, cleanText } = extractMoodAndCleanText(partial);
+            setNovaMood(mood);
             setMessages((prev) =>
-              prev.map((m) => (m.id === assistantId ? { ...m, text: partial } : m))
+              prev.map((m) => (m.id === assistantId ? { ...m, text: cleanText || 'Thinking...' } : m))
             );
           },
         });
+
+        const { mood: finalMood, cleanText: finalResponse } =
+          extractMoodAndCleanText(rawFinalResponse);
+        setNovaMood(finalMood);
 
         const extracted = extractCodeArtifacts(finalResponse, prompt);
         const spokenSummary = buildSpokenSummary(finalResponse);
@@ -337,7 +362,7 @@ export default function App() {
         );
 
         if (settings.autoSpeakResponses && spokenSummary) {
-          voice.speak(spokenSummary);
+          voice.speak(spokenSummary, true, finalMood);
         }
       } catch (err) {
         const rawErr = err instanceof Error ? err.message : String(err);
@@ -400,8 +425,8 @@ export default function App() {
     if (!('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const text = previewSettings.speechLang.startsWith('bn')
-      ? 'হ্যালো, আমি নোভা। আমি আপনার ভয়েস এবং কোডিং অ্যাসিস্ট্যান্ট।'
-      : 'Hello, I am NOVA, your voice and developer assistant. Ready when you are.';
+      ? 'হ্যালো স্যার, আমি নোভা। আপনার কোড আর কৌতুক—দুটোর জন্যই আমি পুরোপুরি রেডি!'
+      : 'Hello Sir, NOVA online. My circuits are caffeinated and ready to fix bugs or crack jokes whenever you are!';
     const utt = new SpeechSynthesisUtterance(text);
     utt.lang = previewSettings.speechLang;
     utt.pitch = previewSettings.pitch;
@@ -426,6 +451,7 @@ export default function App() {
           <VoiceHub
             messages={messages}
             voiceState={voiceState}
+            novaMood={novaMood}
             audioLevel={voice.audioLevel}
             interimTranscript={voice.interimTranscript}
             voiceError={voice.voiceError}

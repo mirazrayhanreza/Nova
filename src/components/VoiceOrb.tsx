@@ -1,21 +1,88 @@
-import { useEffect, useRef } from 'react';
-import { Mic, MicOff, Volume2 } from 'lucide-react';
-import { VoiceState } from '../types/nova';
+import { useEffect, useRef, useState } from 'react';
+import { NovaMood, VoiceState } from '../types/nova';
 
 interface VoiceOrbProps {
   state: VoiceState;
+  mood: NovaMood;
   audioLevel: number;
   onToggleListen: () => void;
   onStopSpeaking: () => void;
 }
 
-export function VoiceOrb({ state, audioLevel, onToggleListen, onStopSpeaking }: VoiceOrbProps) {
+const MOOD_CAPTION: Record<NovaMood, string> = {
+  warm: 'Attentive & warm',
+  amused: 'Smiling & amused',
+  curious: 'Curious & listening',
+  thoughtful: 'Thinking it over',
+  excited: 'Energized',
+  sassy: 'Playful & sharp',
+};
+
+export function VoiceOrb({
+  state,
+  mood,
+  audioLevel,
+  onToggleListen,
+  onStopSpeaking,
+}: VoiceOrbProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef(state);
   const levelRef = useRef(audioLevel);
 
   stateRef.current = state;
   levelRef.current = audioLevel;
+
+  // Natural human blinking & subtle eye gaze micro-movements
+  const [isBlinking, setIsBlinking] = useState(false);
+  const [gazeOffset, setGazeOffset] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    let blinkTimer: number;
+    let openTimer: number;
+
+    const scheduleBlink = () => {
+      const nextDelay = 2400 + Math.random() * 2600;
+      blinkTimer = window.setTimeout(() => {
+        setIsBlinking(true);
+        openTimer = window.setTimeout(() => {
+          setIsBlinking(false);
+          scheduleBlink();
+        }, 140);
+      }, nextDelay);
+    };
+
+    scheduleBlink();
+    return () => {
+      clearTimeout(blinkTimer);
+      clearTimeout(openTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    if (state === 'thinking') {
+      setGazeOffset({ x: 3.5, y: -3.2 });
+      return;
+    }
+    if (state === 'listening') {
+      setGazeOffset({ x: 0, y: -1 });
+      return;
+    }
+
+    const gazeTimer = window.setInterval(() => {
+      setGazeOffset({
+        x: (Math.random() - 0.5) * 3.2,
+        y: (Math.random() - 0.5) * 2.2,
+      });
+    }, 2200);
+
+    return () => clearInterval(gazeTimer);
+  }, [state]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -103,7 +170,6 @@ export function VoiceOrb({ state, audioLevel, onToggleListen, onStopSpeaking }: 
         ctx.stroke();
       }
 
-      // Thinking orbital arc
       if (currentState === 'thinking') {
         ctx.beginPath();
         ctx.arc(cx, cy, 100, phase * 1.4, phase * 1.4 + Math.PI * 0.65);
@@ -113,7 +179,6 @@ export function VoiceOrb({ state, audioLevel, onToggleListen, onStopSpeaking }: 
         ctx.stroke();
       }
 
-      // Audio frequency bars around outer perimeter when listening or speaking
       if (currentState === 'listening' || currentState === 'speaking') {
         const barCount = 36;
         for (let i = 0; i < barCount; i++) {
@@ -148,14 +213,21 @@ export function VoiceOrb({ state, audioLevel, onToggleListen, onStopSpeaking }: 
     }
   };
 
+  const effectiveMood: NovaMood =
+    state === 'thinking'
+      ? 'thoughtful'
+      : state === 'listening'
+      ? 'curious'
+      : mood;
+
   const stateLabel =
     state === 'listening'
       ? 'Listening'
       : state === 'thinking'
-      ? 'Processing'
+      ? 'Thinking'
       : state === 'speaking'
-      ? 'Speaking'
-      : 'Ready';
+      ? MOOD_CAPTION[effectiveMood]
+      : 'Ready, Sir';
 
   const actionHint =
     state === 'listening'
@@ -163,8 +235,43 @@ export function VoiceOrb({ state, audioLevel, onToggleListen, onStopSpeaking }: 
       : state === 'speaking'
       ? 'Tap to interrupt'
       : state === 'thinking'
-      ? 'Generating response'
-      : 'Tap orb to speak';
+      ? 'Forming a reply...'
+      : `${MOOD_CAPTION[effectiveMood]} · Tap face to speak`;
+
+  // Mouth animation geometry driven by live audioLevel & mood
+  const mouthOpen =
+    state === 'speaking'
+      ? 3 + Math.min(11, audioLevel * 18)
+      : state === 'listening'
+      ? 1.5 + Math.min(4, audioLevel * 6)
+      : 0;
+
+  const smileCurve =
+    effectiveMood === 'amused' || effectiveMood === 'excited'
+      ? 9
+      : effectiveMood === 'sassy'
+      ? 5
+      : effectiveMood === 'thoughtful'
+      ? 1
+      : 6;
+
+  const eyeColor =
+    state === 'speaking'
+      ? '#c4b5fd'
+      : state === 'listening'
+      ? '#67e8f9'
+      : '#38bdf8';
+
+  const headTilt =
+    state === 'listening'
+      ? -3 - audioLevel * 3
+      : effectiveMood === 'sassy'
+      ? 4
+      : effectiveMood === 'thoughtful'
+      ? -4
+      : effectiveMood === 'amused'
+      ? 2
+      : 0;
 
   return (
     <div className="flex flex-col items-center justify-center select-none">
@@ -186,20 +293,122 @@ export function VoiceOrb({ state, audioLevel, onToggleListen, onStopSpeaking }: 
               : state === 'speaking'
               ? 'bg-violet-500/20 border-violet-400/70 shadow-[0_0_40px_rgba(139,92,246,0.35)]'
               : state === 'thinking'
-              ? 'bg-slate-900/80 border-violet-400/40 cursor-wait'
+              ? 'bg-slate-900/85 border-violet-400/45 cursor-wait'
               : 'bg-slate-900/85 border-white/15 hover:border-cyan-400/60 hover:bg-cyan-950/40 hover:scale-[1.03]'
           }`}
         >
-          {state === 'listening' ? (
-            <Mic className="w-7 h-7 text-cyan-300 transition-transform group-hover:scale-110" />
-          ) : state === 'speaking' ? (
-            <Volume2 className="w-7 h-7 text-violet-300 transition-transform group-hover:scale-110" />
-          ) : state === 'thinking' ? (
-            <div className="w-6 h-6 rounded-full border-2 border-violet-300 border-t-transparent animate-spin" />
-          ) : (
-            <MicOff className="w-6 h-6 text-slate-300 group-hover:text-cyan-300 transition-colors" />
-          )}
-          <span className="mt-1.5 text-xs font-medium tracking-wide text-slate-200">
+          {/* Expressive Holographic Face SVG */}
+          <svg
+            viewBox="0 0 100 72"
+            className="w-20 h-14 overflow-visible transition-transform duration-300"
+            style={{ transform: `rotate(${headTilt}deg)` }}
+            aria-hidden="true"
+          >
+            {/* Eyebrows for human expression */}
+            <path
+              d={
+                effectiveMood === 'sassy'
+                  ? 'M 22 18 Q 30 14 38 18'
+                  : effectiveMood === 'thoughtful'
+                  ? 'M 22 19 Q 30 16 38 19'
+                  : effectiveMood === 'amused' || effectiveMood === 'excited'
+                  ? 'M 22 16 Q 30 12 38 16'
+                  : 'M 22 18 Q 30 16 38 18'
+              }
+              stroke={eyeColor}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              fill="none"
+              opacity="0.7"
+            />
+            <path
+              d={
+                effectiveMood === 'sassy'
+                  ? 'M 62 14 Q 70 9 78 16'
+                  : effectiveMood === 'thoughtful'
+                  ? 'M 62 16 Q 70 12 78 16'
+                  : effectiveMood === 'amused' || effectiveMood === 'excited'
+                  ? 'M 62 16 Q 70 12 78 16'
+                  : 'M 62 18 Q 70 16 78 18'
+              }
+              stroke={eyeColor}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              fill="none"
+              opacity="0.7"
+            />
+
+            {/* Left & Right Eyes with blinking, happy squint, and gaze */}
+            <g
+              className="transition-transform duration-300"
+              style={{ transform: `translate(${gazeOffset.x}px, ${gazeOffset.y}px)` }}
+            >
+              {isBlinking ? (
+                <>
+                  <path d="M 22 31 Q 30 33 38 31" stroke={eyeColor} strokeWidth="2.8" strokeLinecap="round" fill="none" />
+                  <path d="M 62 31 Q 70 33 78 31" stroke={eyeColor} strokeWidth="2.8" strokeLinecap="round" fill="none" />
+                </>
+              ) : effectiveMood === 'amused' && state === 'speaking' ? (
+                <>
+                  {/* Happy laughing crescent eyes */}
+                  <path d="M 22 33 Q 30 23 38 33" stroke={eyeColor} strokeWidth="3.2" strokeLinecap="round" fill="none" />
+                  <path d="M 62 33 Q 70 23 78 33" stroke={eyeColor} strokeWidth="3.2" strokeLinecap="round" fill="none" />
+                </>
+              ) : effectiveMood === 'sassy' ? (
+                <>
+                  {/* Left eye normal, right eye sly squint */}
+                  <ellipse cx="30" cy="30" rx="6.5" ry="7.5" fill={eyeColor} />
+                  <circle cx="32" cy="28" r="2.2" fill="#060913" opacity="0.65" />
+                  <path d="M 62 31 Q 70 26 78 31" stroke={eyeColor} strokeWidth="3.2" strokeLinecap="round" fill="none" />
+                </>
+              ) : (
+                <>
+                  <ellipse
+                    cx="30"
+                    cy="30"
+                    rx={effectiveMood === 'curious' ? 7 : 6.4}
+                    ry={effectiveMood === 'curious' ? 8.5 : effectiveMood === 'thoughtful' ? 6 : 7.5}
+                    fill={eyeColor}
+                  />
+                  <ellipse
+                    cx="70"
+                    cy="30"
+                    rx={effectiveMood === 'curious' ? 7 : 6.4}
+                    ry={effectiveMood === 'curious' ? 8.5 : effectiveMood === 'thoughtful' ? 6 : 7.5}
+                    fill={eyeColor}
+                  />
+                  {/* Subtle iris catchlight */}
+                  <circle cx="32" cy="27.5" r="2" fill="#ffffff" opacity="0.85" />
+                  <circle cx="72" cy="27.5" r="2" fill="#ffffff" opacity="0.85" />
+                </>
+              )}
+            </g>
+
+            {/* Expressive Mouth (smiling curve when idle, lip-sync aperture when speaking) */}
+            {state === 'speaking' && mouthOpen > 2 ? (
+              <path
+                d={`M 36 50 Q 50 ${50 + smileCurve + mouthOpen} 64 50 Q 50 ${50 - mouthOpen * 0.45} 36 50 Z`}
+                fill="rgba(34, 211, 238, 0.25)"
+                stroke={eyeColor}
+                strokeWidth="2.4"
+                strokeLinejoin="round"
+              />
+            ) : (
+              <path
+                d={
+                  effectiveMood === 'sassy'
+                    ? 'M 38 51 Q 53 56 64 47'
+                    : `M 37 49 Q 50 ${49 + smileCurve} 63 49`
+                }
+                stroke={eyeColor}
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                fill="none"
+              />
+            )}
+          </svg>
+
+          <span className="mt-0.5 text-[11px] font-medium tracking-wide text-slate-200 truncate max-w-[96px]">
             {stateLabel}
           </span>
         </button>

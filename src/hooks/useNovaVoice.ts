@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  NovaMood,
   OwnerVoiceProfile,
   SpeechLanguage,
   VoiceLockStrictness,
@@ -155,6 +156,7 @@ export function useNovaVoice({
   const ownerProfileRef = useRef(ownerVoiceProfile);
   const onFinalRef = useRef(onFinalTranscript);
   const onRejectedRef = useRef(onVoiceRejected);
+  const speechSessionRef = useRef(0);
 
   handsFreeRef.current = handsFreeMode;
   voiceLockEnabledRef.current = voiceLockEnabled;
@@ -389,6 +391,7 @@ export function useNovaVoice({
 
   const stopSpeaking = useCallback(() => {
     if (!speechSynthesisSupported) return;
+    speechSessionRef.current += 1;
     window.speechSynthesis.cancel();
     setIsSpeaking(false);
     setAudioLevel(0);
@@ -396,66 +399,126 @@ export function useNovaVoice({
   }, [speechSynthesisSupported, onStateChange]);
 
   const speak = useCallback(
-    (text: string, allowAutoListen = true) => {
+    (text: string, allowAutoListen = true, mood: NovaMood = 'warm') => {
       if (!speechSynthesisSupported || !text.trim()) return;
+      const sessionId = ++speechSessionRef.current;
       window.speechSynthesis.cancel();
       if (window.speechSynthesis.paused) {
         window.speechSynthesis.resume();
       }
 
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = speechLang;
-      utterance.pitch = pitch;
-      utterance.rate = rate;
-
       const selectedVoice =
         voices.find((v) => v.voiceURI === voiceURI) ||
         voices[0] ||
         null;
-      if (selectedVoice) {
-        utterance.voice = selectedVoice;
-      }
+
+      const moodOffset =
+        mood === 'amused'
+          ? { pitch: 0.06, rate: 0.05 }
+          : mood === 'excited'
+          ? { pitch: 0.08, rate: 0.07 }
+          : mood === 'thoughtful'
+          ? { pitch: -0.04, rate: -0.05 }
+          : mood === 'sassy'
+          ? { pitch: 0.04, rate: 0.04 }
+          : mood === 'curious'
+          ? { pitch: 0.05, rate: 0.01 }
+          : { pitch: 0.02, rate: 0 };
+
+      const clamp = (val: number, min: number, max: number) =>
+        Math.min(max, Math.max(min, val));
+
+      // Split into natural spoken phrases/sentences for human cadence
+      const rawSegments = text
+        .split(/(?<=[.!?।])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const segments = rawSegments.length > 0 ? rawSegments : [text.trim()];
 
       let speakPulseTimer: number | null = null;
-
-      utterance.onstart = () => {
-        setIsSpeaking(true);
-        onStateChange?.('speaking');
-        speakPulseTimer = window.setInterval(() => {
-          setAudioLevel(0.28 + Math.random() * 0.52);
-        }, 120);
-      };
-
-      utterance.onboundary = () => {
-        setAudioLevel(0.45 + Math.random() * 0.5);
-      };
-
-      const cleanup = () => {
+      const stopPulse = () => {
         if (speakPulseTimer !== null) {
           clearInterval(speakPulseTimer);
           speakPulseTimer = null;
         }
-        setIsSpeaking(false);
-        setAudioLevel(0);
       };
 
-      utterance.onend = () => {
-        cleanup();
+      const finishAll = () => {
+        stopPulse();
+        setIsSpeaking(false);
+        setAudioLevel(0);
+        if (speechSessionRef.current !== sessionId) return;
         if (allowAutoListen && handsFreeRef.current) {
           setTimeout(() => {
-            startListening();
+            if (speechSessionRef.current === sessionId) {
+              startListening();
+            }
           }, 350);
         } else {
           onStateChange?.('idle');
         }
       };
 
-      utterance.onerror = () => {
-        cleanup();
-        onStateChange?.('idle');
+      const speakSegment = (idx: number) => {
+        if (speechSessionRef.current !== sessionId) return;
+        if (idx >= segments.length) {
+          finishAll();
+          return;
+        }
+
+        const seg = segments[idx];
+        const isQuestion = seg.endsWith('?');
+        const isExclaim = seg.endsWith('!');
+
+        const utterance = new SpeechSynthesisUtterance(seg);
+        utterance.lang = speechLang;
+        utterance.pitch = clamp(
+          pitch + moodOffset.pitch + (isQuestion ? 0.05 : isExclaim ? 0.03 : 0),
+          0.65,
+          1.45
+        );
+        utterance.rate = clamp(rate + moodOffset.rate, 0.7, 1.55);
+
+        if (selectedVoice) {
+          utterance.voice = selectedVoice;
+        }
+
+        utterance.onstart = () => {
+          if (speechSessionRef.current !== sessionId) return;
+          setIsSpeaking(true);
+          onStateChange?.('speaking');
+          stopPulse();
+          speakPulseTimer = window.setInterval(() => {
+            setAudioLevel(0.28 + Math.random() * 0.56);
+          }, 100);
+        };
+
+        utterance.onboundary = () => {
+          setAudioLevel(0.5 + Math.random() * 0.48);
+        };
+
+        utterance.onend = () => {
+          stopPulse();
+          if (speechSessionRef.current !== sessionId) return;
+          if (idx + 1 < segments.length) {
+            setAudioLevel(0.08);
+            setTimeout(() => speakSegment(idx + 1), 95);
+          } else {
+            finishAll();
+          }
+        };
+
+        utterance.onerror = () => {
+          stopPulse();
+          setIsSpeaking(false);
+          setAudioLevel(0);
+          onStateChange?.('idle');
+        };
+
+        window.speechSynthesis.speak(utterance);
       };
 
-      window.speechSynthesis.speak(utterance);
+      speakSegment(0);
     },
     [speechSynthesisSupported, speechLang, pitch, rate, voices, voiceURI, onStateChange, startListening]
   );

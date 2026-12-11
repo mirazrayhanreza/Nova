@@ -16,6 +16,7 @@ import {
 import {
   ChatMessage,
   CodeArtifact,
+  NovaMood,
   OwnerVoiceProfile,
   SpeechLanguage,
   VoiceLockStrictness,
@@ -29,6 +30,7 @@ import { PWAInstallButton } from './PWAInstallControls';
 interface VoiceHubProps {
   messages: ChatMessage[];
   voiceState: VoiceState;
+  novaMood: NovaMood;
   audioLevel: number;
   interimTranscript: string;
   voiceError: string | null;
@@ -67,15 +69,16 @@ interface VoiceHubProps {
 }
 
 const STARTER_PROMPTS = [
+  'Tell me a witty programming joke, NOVA',
   'Build a modern Tailwind pricing card in HTML',
   'Write a Kotlin Jetpack Compose login screen',
   'Search Android RecyclerView',
-  'Open YouTube',
 ];
 
 export function VoiceHub({
   messages,
   voiceState,
+  novaMood,
   audioLevel,
   interimTranscript,
   voiceError,
@@ -190,6 +193,7 @@ export function VoiceHub({
             <div className="my-4 flex flex-col items-center">
               <VoiceOrb
                 state={voiceState}
+                mood={novaMood}
                 audioLevel={audioLevel}
                 onToggleListen={onToggleListen}
                 onStopSpeaking={onStopSpeaking}

@@ -1,4 +1,4 @@
-import { CodeArtifact, CodeStack, SmartActionLink, WorkspaceTab } from '../types/nova';
+import { CodeArtifact, CodeStack, NovaMood, SmartActionLink, WorkspaceTab } from '../types/nova';
 
 export interface ParsedIntent {
   type: 'browse' | 'switch_tab' | 'open_settings' | 'save_note' | 'clear_chat' | 'ai_query';
@@ -6,6 +6,7 @@ export interface ParsedIntent {
   targetTab?: WorkspaceTab;
   noteContent?: string;
   spokenAck?: string;
+  mood?: NovaMood;
 }
 
 const KNOWN_SITES: Array<{ keywords: string[]; label: string; url: string; platform: SmartActionLink['platform'] }> = [
@@ -29,33 +30,38 @@ export function parseUserIntent(input: string): ParsedIntent {
     return {
       type: 'switch_tab',
       targetTab: 'code',
-      spokenAck: 'Opening the Code and Preview Studio.',
+      mood: 'excited',
+      spokenAck: 'Ooh, coding time! Opening Code Studio, Sir. Let us build something so clean it makes senior engineers weep.',
     };
   }
   if (/^(open|show|go to|switch to)\s+(the\s+)?(command\s*deck|commands|tools|notes|clipboard|system\s*info)$/i.test(lower)) {
     return {
       type: 'switch_tab',
       targetTab: 'deck',
-      spokenAck: 'Switching to the Quick Action Command Deck.',
+      mood: 'warm',
+      spokenAck: 'Right away, Sir. Switching to your Command Deck—all systems and my mild sarcasm are ready.',
     };
   }
   if (/^(open|show|go to|switch to)\s+(the\s+)?(bridge\s*mode|adb|powershell|terminal)$/i.test(lower)) {
     return {
       type: 'switch_tab',
       targetTab: 'bridge',
-      spokenAck: 'Opening Bridge Mode for ADB and PC commands.',
+      mood: 'sassy',
+      spokenAck: 'Opening Bridge Mode, Sir. Just promise me you will not accidentally delete System32 today, okay?',
     };
   }
   if (/^(open|show)\s+(the\s+)?(settings|api\s*key|voice\s*settings)$/i.test(lower)) {
     return {
       type: 'open_settings',
-      spokenAck: 'Opening NOVA settings.',
+      mood: 'curious',
+      spokenAck: 'Opening NOVA settings, Sir. Tweaking my brain and voice knobs, are we?',
     };
   }
   if (/^(clear|reset)\s+(the\s+)?(chat|conversation|history)$/i.test(lower)) {
     return {
       type: 'clear_chat',
-      spokenAck: 'Conversation cleared.',
+      mood: 'amused',
+      spokenAck: 'Poof! Conversation wiped clean, Sir. Whatever we talked about, I officially saw nothing.',
     };
   }
 
@@ -65,7 +71,8 @@ export function parseUserIntent(input: string): ParsedIntent {
     return {
       type: 'save_note',
       noteContent: noteMatch[1].trim(),
-      spokenAck: 'Saved that to your voice notes.',
+      mood: 'amused',
+      spokenAck: 'Got it! Saved to your voice notes, Sir. Good thing you have me around to remember stuff.',
     };
   }
 
@@ -81,7 +88,7 @@ export function parseUserIntent(input: string): ParsedIntent {
         platform: 'youtube',
         query,
       },
-      spokenAck: `Ready to search YouTube for ${query}. Click the launch card below to open it.`,
+      spokenAck: `Queued up YouTube for ${query}, Sir. Tap Launch below—and promise me this won't turn into a 3-hour rabbit hole.`,
     };
   }
 
@@ -97,7 +104,7 @@ export function parseUserIntent(input: string): ParsedIntent {
         platform: 'android',
         query,
       },
-      spokenAck: `Prepared an Android Developers search for ${query}. Click the launch link to open it.`,
+      spokenAck: `Found the Android Developers docs for ${query}, Sir. Tap Launch before Gradle decides to rebuild again.`,
     };
   }
 
@@ -113,7 +120,7 @@ export function parseUserIntent(input: string): ParsedIntent {
         platform: 'google',
         query,
       },
-      spokenAck: `Prepared a Google search for ${query}. Click the launch button below to view results.`,
+      spokenAck: `Prepared a Google search for ${query}, Sir. Tap Launch below—I did the typing so you don't have to.`,
     };
   }
 
@@ -132,7 +139,7 @@ export function parseUserIntent(input: string): ParsedIntent {
           url: matchedSite.url,
           platform: matchedSite.platform,
         },
-        spokenAck: `Your link to ${matchedSite.label} is ready. Tap Launch to open it in a new tab.`,
+        spokenAck: `Your portal to ${matchedSite.label} is ready, Sir. Tap Launch to teleport there.`,
       };
     }
 
@@ -146,7 +153,7 @@ export function parseUserIntent(input: string): ParsedIntent {
           url,
           platform: 'web',
         },
-        spokenAck: `Prepared the link for ${target}. Tap Launch to open it.`,
+        spokenAck: `Link for ${target} is locked and loaded, Sir. Tap Launch when ready.`,
       };
     }
   }
@@ -238,4 +245,30 @@ export function buildSpokenSummary(markdown: string): string {
     return cutoff > 160 ? clean.slice(0, cutoff + 1) : `${clean.slice(0, 460)}...`;
   }
   return clean;
+}
+
+export function extractMoodAndCleanText(rawText: string): {
+  mood: NovaMood;
+  cleanText: string;
+} {
+  const match = rawText.match(/^\s*\[MOOD:(warm|amused|curious|thoughtful|excited|sassy)\]\s*/i);
+  let mood: NovaMood = 'warm';
+  let cleanText = rawText;
+
+  if (match) {
+    mood = match[1].toLowerCase() as NovaMood;
+    cleanText = rawText.slice(match[0].length);
+  } else {
+    const lower = rawText.toLowerCase();
+    if (/(haha|hehe|lol|joke|funny|হাহা|মজা|কৌতুক)/i.test(lower)) mood = 'amused';
+    else if (/(hmm|let me think|ভাবছি|হুমম)/i.test(lower)) mood = 'thoughtful';
+    else if (/(impostor|sorry|not my sir|স্যার নন|সতর্ক)/i.test(lower)) mood = 'sassy';
+    else if (/(awesome|yay|boom|বাহ|দারুণ|!)/i.test(lower)) mood = 'excited';
+    else if (rawText.includes('?')) mood = 'curious';
+  }
+
+  return {
+    mood,
+    cleanText: cleanText.replace(/\[MOOD:[a-z]+\]\s*/gi, ''),
+  };
 }

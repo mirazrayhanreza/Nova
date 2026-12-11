@@ -2,6 +2,8 @@ export type WorkspaceTab = 'voice' | 'code' | 'deck' | 'bridge';
 
 export type VoiceState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
+export type NovaMood = 'warm' | 'amused' | 'curious' | 'thoughtful' | 'excited' | 'sassy';
+
 export type CodeStack = 'html' | 'react' | 'kotlin' | 'xml' | 'compose';
 
 export type NovaModelId =
