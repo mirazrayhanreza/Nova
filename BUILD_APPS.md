@@ -22,7 +22,7 @@ Output APK: `android/app/build/outputs/apk/debug/app-debug.apk`
 ```bash
 npm install
 npm run build
-npm install --no-save electron electron-builder
-npx electron-builder --win portable --config.appId=com.nova.assistant --config.productName=NOVA --config.directories.output=release --config.files="dist/**/*" --config.files="electron/**/*" --config.extraMetadata.main=electron/main.cjs
+npm install -D electron electron-builder
+npx electron-builder --win portable --config electron-builder.json
 ```
 Output EXE: `release/NOVA-*.exe`

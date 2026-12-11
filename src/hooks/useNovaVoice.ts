@@ -315,6 +315,8 @@ export function useNovaVoice({
     recognition.onerror = (event) => {
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         setVoiceError('Microphone access was denied. Enable mic permission in your browser settings.');
+      } else if (event.error === 'audio-capture') {
+        setVoiceError('No active microphone detected or mic is busy with another app.');
       } else if (event.error === 'no-speech') {
         setVoiceError('No speech detected. Tap the orb and speak clearly.');
       } else if (event.error !== 'aborted') {
@@ -397,6 +399,9 @@ export function useNovaVoice({
     (text: string, allowAutoListen = true) => {
       if (!speechSynthesisSupported || !text.trim()) return;
       window.speechSynthesis.cancel();
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
 
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = speechLang;

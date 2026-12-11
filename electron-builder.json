@@ -1,0 +1,25 @@
+{
+  "appId": "com.nova.assistant",
+  "productName": "NOVA",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*"
+  ],
+  "extraMetadata": {
+    "main": "electron/main.cjs",
+    "version": "1.0.0",
+    "description": "All-in-One AI Voice & Developer Assistant"
+  },
+  "win": {
+    "target": [
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "public/pwa-512x512.png"
+  }
+}
