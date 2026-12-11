@@ -26,12 +26,12 @@ jobs:
 
       - name: Install dependencies & build web bundle
         run: |
-          npm install
+          npm install --legacy-peer-deps
           npm run build
 
       - name: Initialize Capacitor Android project
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
           npx cap add android
           node -e '
             const fs = require("fs");
@@ -76,12 +76,12 @@ jobs:
 
       - name: Install dependencies & build web bundle
         run: |
-          npm install
+          npm install --legacy-peer-deps
           npm run build
 
       - name: Package portable Windows EXE
         run: |
-          npm install -D electron electron-builder
+          npm install -D --legacy-peer-deps electron electron-builder
           npx electron-builder --win portable --config electron-builder.json
 
       - name: Upload Windows EXE artifact

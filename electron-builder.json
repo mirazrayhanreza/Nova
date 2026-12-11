@@ -11,6 +11,7 @@
   "extraMetadata": {
     "main": "electron/main.cjs",
     "version": "1.0.0",
+    "author": "NOVA",
     "description": "All-in-One AI Voice & Developer Assistant"
   },
   "win": {
